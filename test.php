@@ -17,7 +17,7 @@ $free = fn($d) => (int)$pdo->query("SELECT free FROM room_stock WHERE night='202
 $rush = function ($how, $n) use ($php, $db, $base) { $t = microtime(true) + 1.2; $h = []; for ($i = 0; $i < $n; $i++) $h[] = proc_open([$php, __FILE__, 'guest', $how, $db, $base, "$i", "$t"], [], $x); return count(array_filter(array_map('proc_close', $h), fn($c) => $c === 0)); };
 
 api('/_set', ['live' => [ROOM => ['2027-01-10' => 1]]]);
-$n = $rush('recheck', 12); $ok($n > 1, "comparison: 12 guests, 1 room, only re-checking Channex before confirming -> $n bookings sold");
+$n = $rush('recheck', 12); $ok($n === 12, "comparison: 12 guests, 1 room, only re-checking Channex before confirming -> $n bookings sold");
 $fill(1); $n = $rush('stock', 12); $ok($n === 1 && $free('10') === 0, "two guests, last room: 12 guests at once with this library -> $n booking sold");
 $k = kiosk($db, $base); $fill(2); $pdo->exec("UPDATE room_stock SET free=0 WHERE night='2027-01-11'");
 $ok(!$k->book('A', ROOM, '2027-01-10', '2027-01-13') && $free('10') === 2, 'one night full -> whole stay refused, other nights untouched');
@@ -32,4 +32,6 @@ api('/_set', ['feed' => [$rev('r1', 'new', '2027-01-10', '2027-01-11'), $rev('r1
 $ok($free('10') === 1 && api('/_get')['feed'] === [], 'booking from another channel -> counted once although delivered twice, then acknowledged');
 api('/_set', ['feed' => [$rev('r2', 'modified', '2027-01-12', '2027-01-13')]]); $k->pull(); $ok($free('10') === 2 && $free('12') === 1, 'that guest moves dates -> old night back, new night blocked');
 api('/_set', ['feed' => [$rev('r3', 'cancelled', '2027-01-12', '2027-01-13')]]); $k->pull(); $ok($free('12') === 2, 'that guest cancels -> night back');
+$rx = $rev('r4', 'new', '2027-01-10', '2027-01-11'); $rx['attributes']['booking_id'] = 'OTA2'; $rx['attributes']['rooms'][0]['room_type_id'] = 'unknown-room';
+api('/_set', ['feed' => [$rx]]); $k->pull(); $ok(count(api('/_get')['feed']) === 1 && $free('10') === 2, 'booking for a room we do not know -> not acknowledged, so it is offered again');
 proc_terminate($srv); array_map('unlink', glob("$dir/*")); rmdir($dir); echo $bad ? "$bad failed\n" : "all passed\n"; exit($bad ? 1 : 0);

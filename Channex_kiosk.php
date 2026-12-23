@@ -27,7 +27,7 @@ class Channex_kiosk
     /** Sell one room for every night in the stay, or nothing at all. */
     public function book(string $ref, string $room, string $in, string $out): bool
     {
-        return $this->change($ref, 'kiosk', $room, $in, $out, 'new');
+        return $this->change($ref, 'kiosk', $room, $in, $out);
     }
 
     /** Give the nights back. Safe to call twice. */
@@ -70,21 +70,26 @@ class Channex_kiosk
         foreach ($a['data'] ?? [] as $rev) {
             $x = $rev['attributes'];
             if ($x['property_id'] !== $this->property) continue;
+            $stored = true;
             foreach ($x['rooms'] as $i => $r) {
                 $ref = $x['booking_id'] . '#' . $i;
                 if ($x['status'] !== 'new') $this->cancel($ref);
-                if ($x['status'] !== 'cancelled') $this->change($ref, 'ota', $r['room_type_id'], $r['checkin_date'], $r['checkout_date'], $x['status']);
+                if ($x['status'] !== 'cancelled') $this->change($ref, 'ota', $r['room_type_id'], $r['checkin_date'], $r['checkout_date']);
+                $s = $this->db->prepare("SELECT COUNT(*) FROM kiosk_booking WHERE ref=? AND status='new'");
+                $s->execute([$ref]);
+                $stored = $stored && ((int)$s->fetchColumn() === ($x['status'] === 'cancelled' ? 0 : 1));
             }
+            if (!$stored) { ($this->log)('not acknowledged, could not store booking ' . $x['booking_id']); continue; } // Channex offers it again
             if ($this->http('POST', '/booking_revisions/' . $rev['id'] . '/ack') !== null) $n++;
         }
         return $n;
     }
 
-    private function change($ref, $source, $room, $in, $out, $status): bool
+    private function change($ref, $source, $room, $in, $out): bool
     {
         $nights = self::nights($in, $out);
         if (!$nights) return false;
-        return $this->tx(function () use ($ref, $source, $room, $in, $out, $status, $nights) {
+        return $this->tx(function () use ($ref, $source, $room, $in, $out, $nights) {
             $old = $this->db->prepare('SELECT status FROM kiosk_booking WHERE ref=?');
             $old->execute([$ref]);
             $old = $old->fetchColumn();
