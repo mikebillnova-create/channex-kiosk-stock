@@ -1,0 +1,19 @@
+name: tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  php74-mysql80:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0
+        env: { MYSQL_ROOT_PASSWORD: test, MYSQL_DATABASE: kiosk_test }
+        ports: ["3306:3306"]
+        options: --health-cmd="mysqladmin ping -ptest" --health-interval=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - run: printf 'FROM php:7.4-cli\nRUN docker-php-ext-install pdo_mysql\n' | docker build -t kiosk -
+      - run: docker run --rm --network host -v "$PWD":/repo -w /repo -e TEST_DSN="mysql:host=127.0.0.1;dbname=kiosk_test" -e TEST_USER=root -e TEST_PASS=test kiosk php test.php
+      - run: docker run --rm -v "$PWD":/repo -w /repo kiosk php test.php

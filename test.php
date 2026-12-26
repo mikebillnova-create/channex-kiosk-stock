@@ -3,7 +3,7 @@ require __DIR__ . '/Channex_kiosk.php';
 $dir = sys_get_temp_dir() . '/channex-' . getmypid(); $base = 'http://127.0.0.1:8931'; $php = PHP_BINARY;
 const ROOM = '994d1375-dbbd-4072-8724-b2ab32ce781b', PROP = '716305c4-561a-4561-a187-7f5b8aeb5920';
 function api($p, $b = null) { global $base; return json_decode(file_get_contents($base . $p, false, stream_context_create(['http' => ['method' => $b === null ? 'GET' : 'POST', 'content' => $b === null ? '' : json_encode($b), 'header' => "Content-Type: application/json\r\nuser-api-key: test"]])), true); }
-function kiosk($db, $url) { $p = new PDO("sqlite:$db"); $p->exec('PRAGMA busy_timeout=8000'); return new Channex_kiosk($p, ['url' => $url, 'key' => 'test', 'property_id' => PROP, 'log' => fn($m) => null]); }
+function kiosk($db, $url) { $p = getenv("TEST_DSN") ? new PDO(getenv("TEST_DSN"), getenv("TEST_USER"), getenv("TEST_PASS")) : new PDO("sqlite:$db"); if (!getenv("TEST_DSN")) $p->exec("PRAGMA busy_timeout=8000"); return new Channex_kiosk($p, ['url' => $url, 'key' => 'test', 'property_id' => PROP, 'log' => fn($m) => null]); }
 if (($argv[1] ?? '') === 'guest') { [$_, $_, $how, $db, $url, $n] = $argv; $base = $url;
     while (microtime(true) < (float)$argv[6]) usleep(200); // all guests press "confirm" together
     if ($how === 'recheck') { $free = api('/availability')['data'][ROOM]['2027-01-10']; if ($free < 1) exit(1); api('/availability', ['values' => [['property_id' => PROP, 'room_type_id' => ROOM, 'date' => '2027-01-10', 'availability' => $free - 1]]]); exit(0); }
@@ -11,7 +11,7 @@ if (($argv[1] ?? '') === 'guest') { [$_, $_, $how, $db, $url, $n] = $argv; $base
 mkdir($dir); $db = "$dir/k.sqlite"; putenv("MOCK_STATE=$dir/mock.json"); putenv('PHP_CLI_SERVER_WORKERS=4');
 $srv = proc_open([$php, '-S', '127.0.0.1:8931', __DIR__ . '/mock_channex.php'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pp); usleep(600000);
 $bad = 0; $ok = function ($c, $t) use (&$bad) { echo ($c ? 'PASS  ' : 'FAIL  ') . $t . "\n"; if (!$c) $bad++; };
-$pdo = new PDO("sqlite:$db"); $pdo->exec('PRAGMA journal_mode=WAL'); $pdo->exec(file_get_contents(__DIR__ . '/schema.sql'));
+$my = getenv("TEST_DSN"); $pdo = $my ? new PDO($my, getenv("TEST_USER"), getenv("TEST_PASS"), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]) : new PDO("sqlite:$db"); $pdo->exec($my ? "DROP TABLE IF EXISTS room_stock, kiosk_booking" : "PRAGMA journal_mode=WAL"); $pdo->exec(file_get_contents(__DIR__ . '/schema.sql'));
 $fill = function ($n) use ($pdo) { $pdo->exec('DELETE FROM room_stock'); $pdo->exec('DELETE FROM kiosk_booking'); foreach (['10', '11', '12'] as $d) $pdo->exec("INSERT INTO room_stock VALUES ('" . ROOM . "','2027-01-$d',$n,0)"); };
 $free = fn($d) => (int)$pdo->query("SELECT free FROM room_stock WHERE night='2027-01-$d'")->fetchColumn();
 $rush = function ($how, $n) use ($php, $db, $base) { $t = microtime(true) + 1.2; $h = []; for ($i = 0; $i < $n; $i++) $h[] = proc_open([$php, __FILE__, 'guest', $how, $db, $base, "$i", "$t"], [], $x); return count(array_filter(array_map('proc_close', $h), fn($c) => $c === 0)); };
