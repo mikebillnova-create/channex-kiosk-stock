@@ -4,7 +4,7 @@ The part of a Cloudbeds to Channex swap where double bookings come from: one cla
 
 **Run it:** `php test.php` (tested on PHP 7.4 and 8.4, needs curl and pdo_sqlite). It starts a small stand-in for Channex on your own machine.
 
-**On MySQL:** set `TEST_DSN` (for example `mysql:host=127.0.0.1;dbname=kiosk_test`), `TEST_USER` and `TEST_PASS`, and use an empty test database, because the two tables are dropped first. All cases passed three times on PHP 7.4 with MySQL 8.0 (InnoDB) on 26 December 2026.
+**On MySQL:** set `TEST_DSN` (for example `mysql:host=127.0.0.1;dbname=kiosk_test`), `TEST_USER` and `TEST_PASS`, and use an empty test database, because the two tables are dropped first. All cases passed three times on PHP 7.4 with MySQL 8.0 (InnoDB) on 26 December 2026. GitHub repeats the test on MySQL 8.0 after every change.
 
 **What the test shows.** Twelve guests confirm the last room at the same moment.
 - The kiosk only asks Channex again before confirming: 12 bookings are sold. Channex queues availability updates; in the stand-in a new count becomes readable 1.5 seconds later.
